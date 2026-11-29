@@ -16,8 +16,12 @@ android {
         applicationId = "ir.layer8.vomic"
         minSdk = 23
         targetSdk = 36
+        val versionNameValue: String = providers.gradleProperty("VERSION_NAME")
+            .orNull ?: "Nightly"
         versionCode = 1
-        versionName = "1.0"
+        versionName = versionNameValue
+
+        buildConfigField("String", "VERSION_NAME","\"$versionNameValue\"")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

@@ -67,7 +67,7 @@ jobs:
         # After that, Build the app using gradle.
         run: |
           echo "$STORE_BASE64" | base64 -d > ./app/layer8.jks
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease -PVERSION_NAME=${GITHUB_REF_NAME}
 
 
       - name: Upload release apk
