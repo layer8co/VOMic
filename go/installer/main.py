@@ -1,15 +1,32 @@
 import json
+import argparse
 import urllib.request
 from pathlib import Path
 
-REPO = "layer8co/VOMic"
+
+parser = argparse.ArgumentParser("VOMic installer")
+parser.add_argument(
+    "--nightly",
+    action="store_true",
+    help="Install the nightly build",
+)
+args = parser.parse_args()
 
 # The binary name which resides in the client's system.
 BINARY = "vomic"
 
-release_url = f"https://api.github.com/repos/{REPO}/releases/tags/nightly"
+release_url = "https://api.github.com/repos/layer8co/VOMic/releases/latest"
 
-print("Going to install vomic nightly.")
+if args.nightly:
+    release_url = "https://api.github.com/repos/layer8co/VOMic/releases/tags/nightly"
+
+
+
+if args.nightly:
+    print("Going to install vomic nightly.")
+else:
+    print("Going to install vomic stable.")
+
 with open("/dev/tty") as tty:
     print("Proceed? Press Enter to continue")
     tty.readline()
