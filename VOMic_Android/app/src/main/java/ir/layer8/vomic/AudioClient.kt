@@ -29,12 +29,13 @@ class AudioClient(
     private val context: Context,
     private val hostAddress: String,
     private val controlPort: Int,
+    private val isMuted: () -> Boolean = { false },
     private val onStart: () -> Unit,
     private val onStop: (String) -> Unit,
 ) {
     private var audioRecord: AudioRecord? = null
 
-    // socketsJob simply keeps track of sockets coroutine. Canceling it should be enough for halt everything.
+    // socketsJob keeps track of the session's network coroutines (heartbeat and UDP send loop).
     private var socketsJob: Job? = null
 
 
@@ -73,11 +74,15 @@ class AudioClient(
         // Control socket And SessionInit
         var mediaPort: UShort = 0u
 
+        val sessionJob = Job(parentScope.coroutineContext[Job])
+        socketsJob = sessionJob
+        val sessionScope = CoroutineScope(parentScope.coroutineContext + sessionJob)
+
         val result = performTcpHandshake(
             hostAddress,
             controlPort,
             getSystemName(),
-            parentScope,
+            sessionScope,
             OnTimeout = { stop(it) }
         )
 
@@ -94,26 +99,29 @@ class AudioClient(
 
         Log.i(TAG, "media port got: $mediaPort")
 
-        parentScope.launch {
-            udpSendLoop(audioRecord!!, mediaPort, hostAddress)
+        sessionScope.launch {
+            udpSendLoop(audioRecord!!, mediaPort, hostAddress, isMuted)
         }
     }
 
 
     fun stop(cause: String = "Operation aborted") {
-        Log.i(TAG, "AudioClient stopped: $cause")
-
-        onStop(cause)
-
-        audioRecord?.apply {
-            stop()
-            release()
-        }
-
+        val activeRecord = audioRecord ?: return
         audioRecord = null
+
+        Log.i(TAG, "AudioClient stopped: $cause")
 
         socketsJob?.cancel()
         socketsJob = null
+
+        runCatching {
+            if (activeRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                activeRecord.stop()
+            }
+            activeRecord.release()
+        }
+
+        onStop(cause)
     }
 }
 
@@ -202,6 +210,7 @@ private suspend fun udpSendLoop(
     ar: AudioRecord,
     mediaPort: UShort,
     remoteHost: String,
+    isMuted: () -> Boolean,
 ) = withContext(Dispatchers.IO) {
     val socket = DatagramSocket()
     val remote = InetAddress.getByName(remoteHost)
@@ -209,7 +218,9 @@ private suspend fun udpSendLoop(
     socket.use { socket ->
         while (isActive) {
             val read = ar.read(packetBuf, 0, packetBuf.size)
-            if (read > 0) {
+            // Keep draining AudioRecord while muted so the hardware buffer stays fresh,
+            // and simply skip sending UDP packets.
+            if (read > 0 && !isMuted()) {
                 val packet = DatagramPacket(packetBuf, read, remote, mediaPort.toInt())
                 socket.send(packet)
             }

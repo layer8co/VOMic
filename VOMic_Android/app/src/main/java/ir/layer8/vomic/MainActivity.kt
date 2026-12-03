@@ -190,6 +190,7 @@ fun SimpleLogoWithButton(
     var portText by remember { mutableStateOf("") }
 
     val IsRecording by viewModel.RecordingState.collectAsState()
+    val isMuted by viewModel.isMuted.collectAsState()
 
     // Load the previous Host & Port form the DataStore, Only the first time when user enters
     // single time, when the user started the app.
@@ -200,27 +201,10 @@ fun SimpleLogoWithButton(
 
     val port = portText.toIntOrNull() ?: 0
 
-    val audioClient = AudioClient(
-        context.applicationContext,
-        hostAddress,
-        port,
-        onStart = {
-            viewModel.startRecordingState()
-        },
-        onStop = { message ->
-            viewModel.stopRecordingState()  // This should change the state that the main button depends on.
-
-            // The onStop Callback might be called on a different context than Main.
-            // So Execute post this code on the Main Thread queue.
-            Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-            }
-        }
-    )
-
     // recording job can help us to cancel the entire
     // so we can halt the operation later by canceling that.
     var recordingJob by remember { mutableStateOf<Job?>(null) }
+    var activeAudioClient by remember { mutableStateOf<AudioClient?>(null) }
 
     // main scope that wil
     val scope = rememberCoroutineScope()
@@ -229,6 +213,9 @@ fun SimpleLogoWithButton(
     DisposableEffect(Unit) {
         onDispose {
             recordingJob?.cancel()
+            recordingJob = null
+            activeAudioClient?.stop()
+            activeAudioClient = null
             viewModel.stopRecordingState()
         }
     }
@@ -257,7 +244,11 @@ fun SimpleLogoWithButton(
             Icon(
                 painter = painterResource(id = R.drawable.microphone_image),
                 contentDescription = "Logo",
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = if (IsRecording && isMuted) {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 modifier = Modifier.size(130.dp),
             )
             Column {
@@ -274,53 +265,108 @@ fun SimpleLogoWithButton(
                 KeepTheScreenOnCheckBox()
             }
 
-            Button(
-                onClick = {
-                    if (IsRecording) {
-                        recordingJob?.cancel()
-                        recordingJob = null
-                        audioClient.stop()
-                    } else {
-                        val hasPerm = ContextCompat.checkSelfPermission(
-                            context, Manifest.permission.RECORD_AUDIO
-                        ) == PackageManager.PERMISSION_GRANTED
-
-                        val hasWifi = checkWifiOnAndConnected(context)
-
-                        if (hasPerm && hasWifi) {
-                            recordingJob = scope.launch {
-                                prefStore.saveHost(hostAddress)
-                                prefStore.savePort(portText)
-                                audioClient.start(this)
-                            }
-                        }
-                        when {
-                            !hasPerm -> {
-                                permissionRequestLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-
-                            !hasWifi -> {
-                                Toast.makeText(
-                                    context,
-                                    "Check your network connection.",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        }
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (IsRecording) MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.primary
-                ),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 8.dp)
             ) {
-                Text(text = if (IsRecording) "Stop Recording" else "Connect")
+                Button(
+                    onClick = {
+                        if (IsRecording) {
+                            recordingJob?.cancel()
+                            recordingJob = null
+                            activeAudioClient?.stop()
+                            activeAudioClient = null
+                        } else {
+                            val hasPerm = ContextCompat.checkSelfPermission(
+                                context, Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+
+                            val hasWifi = checkWifiOnAndConnected(context)
+
+                            if (hasPerm && hasWifi) {
+                                val client = AudioClient(
+                                    context.applicationContext,
+                                    hostAddress,
+                                    port,
+                                    isMuted = { viewModel.isMuted.value },
+                                    onStart = {
+                                        viewModel.startRecordingState()
+                                    },
+                                    onStop = { message ->
+                                        activeAudioClient = null
+                                        recordingJob = null
+                                        viewModel.stopRecordingState()  // This should change the state that the main button depends on.
+
+                                        // The onStop Callback might be called on a different context than Main.
+                                        // So Execute post this code on the Main Thread queue.
+                                        Handler(Looper.getMainLooper()).post {
+                                            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                )
+                                activeAudioClient = client
+                                recordingJob = scope.launch {
+                                    prefStore.saveHost(hostAddress)
+                                    prefStore.savePort(portText)
+                                    client.start(this)
+                                }
+                            }
+                            when {
+                                !hasPerm -> {
+                                    permissionRequestLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+
+                                !hasWifi -> {
+                                    Toast.makeText(
+                                        context,
+                                        "Check your network connection.",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (IsRecording) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary
+                    ),
+                ) {
+                    Text(text = if (IsRecording) "Stop Recording" else "Connect")
+                }
+
+                if (IsRecording) {
+                    Button(
+                        onClick = { viewModel.toggleMute() },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isMuted) {
+                                MaterialTheme.colorScheme.secondary
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = if (isMuted) {
+                                MaterialTheme.colorScheme.onSecondary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        ),
+                    ) {
+                        Text(text = if (isMuted) "Unmute" else "Mute")
+                    }
+                }
             }
 
 
             if (IsRecording) {
-                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                if (isMuted) {
+                    Text(
+                        text = "Muted",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                } else {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                }
             }
         }
     }
