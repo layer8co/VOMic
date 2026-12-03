@@ -86,6 +86,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Download all artifacts
         uses: actions/download-artifact@v6
@@ -93,11 +95,23 @@ jobs:
           #merge-multiple: true
           path: all-artifacts
 
+      - name: Generate release notes
+        run: |
+          # Find the previous stable tag (or empty if this is the first release)
+          PREV_TAG=$(git describe --tags --abbrev=0 --exclude=nightly --exclude="${GITHUB_REF_NAME}" 2>/dev/null || true)
+
+          echo "## What's Changed" > release_notes.md
+          if [ -n "$PREV_TAG" ]; then
+            git log "${PREV_TAG}..HEAD" --pretty=format:"- %s (%h)" >> release_notes.md
+          else
+            git log --pretty=format:"- %s (%h)" >> release_notes.md
+          fi
+
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
           name: VOMic ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: release_notes.md
           tag_name: ${{ github.ref_name }}
           prerelease: false
           files: all-artifacts/**/*
