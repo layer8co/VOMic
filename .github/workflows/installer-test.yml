@@ -1,0 +1,39 @@
+name: Installer E2E Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'go/installer/**'
+  pull_request:
+    paths:
+      - 'go/installer/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test-installer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Test stable install
+        run: |
+          rm -f ~/.local/bin/vomic
+          printf '\n' | script -qefc "python3 go/installer/main.py" /dev/null
+          test -x ~/.local/bin/vomic
+          ~/.local/bin/vomic --version
+
+      - name: Test nightly install
+        run: |
+          rm -f ~/.local/bin/vomic
+          printf '\n' | script -qefc "python3 go/installer/main.py --nightly" /dev/null
+          test -x ~/.local/bin/vomic
+          (~/.local/bin/vomic -h 2>&1 || true) | grep -q "Control Port"
