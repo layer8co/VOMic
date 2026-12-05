@@ -332,7 +332,7 @@ fun SimpleLogoWithButton(
                         else MaterialTheme.colorScheme.primary
                     ),
                 ) {
-                    Text(text = if (IsRecording) "Stop Recording" else "Connect")
+                    Text(text = if (IsRecording) "Disconnect" else "Connect")
                 }
 
                 if (IsRecording) {
