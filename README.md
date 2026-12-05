@@ -8,6 +8,16 @@ pulseaudio users.
 > available in all systems that are using the pipewire/pulseaudio sound servers.
 
 
+## Table of Contents
+
+- [Installation](#installation)
+  - [Server (Linux workstation)](#serverlinux-workstation)
+  - [Client (Android)](#clientandroid)
+- [Usage](#usage)
+- [Troubleshooting](#troubleshooting)
+- [FAQ](#faq)
+
+
 ## Installation
 The program works in a client-server model. We start by setting up the server
 side, which is our Linux workstation.
@@ -43,24 +53,33 @@ $ vomic -h
   -m int
         Media Port that is used for audio transfership. (default 16001)
 
-$ ./vomic-linux-amd64
+$ vomic
 
 INFO: 2026/01/04 12:11:32 🎤 VO-MIC Listening on TCP network:  [::]:8125
 INFO: 2026/01/04 12:11:32 Waiting for new connection...
 ```
 
-Then, on the android side, use your computer's IP/Port to initiate the
-connection. 
+Then, on the android side, use your computer's IP and app's Control-Port to initiate the
+connection. An succesful connection will reflected on the desktop app's logs.
 
+After that, The `VO-Mic` input-source should be available to use in your system.
 
-Then, the `VOMic` input-source should be available to use in your system.
+## Troubleshooting
+
+[Submit an issue](https://github.com/layer8co/VOMic/issues)
+
+### Well, looks like i can't connect.
+
+Are both devices connected to the same network? You devices must be able to
+reach to each other. A simple `ping` request must suffice for making sure of
+this.
 
 ## FAQ
 
-#### Cant we change the volume somehow through the android app?
-No. This would be better achived using tools like `pavucontrol`.
+### Cant we change the volume somehow through the android app?
+No. This would be easily achived using tools like `pavucontrol`.
 
-#### What about noise cancellation, echo suppression and ....?
+### What about noise cancellation, echo suppression and ....?
 This would be achived using application level tools. E.g Discord's krisp
 
 
